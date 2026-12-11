@@ -11,29 +11,88 @@ class ResultadoTasas {
 }
 
 class TasaService {
-  static const String _urlApi = 'https://ve.dolarapi.com/v1/dolares';
-  static const String _cacheKey = 'tasas_guardadas_v1';
+  static const String _urlDolares = 'https://ve.dolarapi.com/v1/dolares';
+  static const String _urlEuroOficial =
+      'https://ve.dolarapi.com/v1/euros/oficial';
+  static const String _cacheKey = 'tasas_guardadas_v2';
 
   Future<ResultadoTasas> obtenerTasas() async {
     try {
-      final respuesta = await http
-          .get(Uri.parse(_urlApi))
-          .timeout(const Duration(seconds: 6));
+      // Consultamos ambos endpoints en paralelo para mayor velocidad
+      final respuestas = await Future.wait([
+        http.get(Uri.parse(_urlDolares)).timeout(const Duration(seconds: 6)),
+        http
+            .get(Uri.parse(_urlEuroOficial))
+            .timeout(const Duration(seconds: 6)),
+      ]);
 
-      if (respuesta.statusCode == 200) {
-        final List<dynamic> datos = json.decode(respuesta.body);
-        final tasas = datos
-            .map((item) => TasaModel.fromJson(item as Map<String, dynamic>))
-            .where((t) => t.promedio > 0)
-            .toList();
+      final resDolares = respuestas[0];
+      final resEuro = respuestas[1];
 
-        if (tasas.isNotEmpty) {
-          await _guardarEnCache(tasas);
-          return ResultadoTasas(tasas: tasas, desdeCache: false);
+      if (resDolares.statusCode == 200) {
+        final List<dynamic> listaDolares = json.decode(resDolares.body);
+        final mapasDolares = listaDolares.whereType<Map<String, dynamic>>().toList();
+        final List<TasaModel> tasasFiltradas = [];
+
+        // 1. Dólar BCV (Oficial)
+        final oficialRaw = mapasDolares.firstWhere(
+          (item) =>
+              (item['fuente'] ?? '').toString().toLowerCase() == 'oficial',
+          orElse: () => {},
+        );
+        if (oficialRaw.isNotEmpty && (oficialRaw['promedio'] ?? 0) > 0) {
+          tasasFiltradas.add(
+            TasaModel(
+              fuente: 'bcv',
+              nombre: 'Dólar BCV',
+              promedio: (oficialRaw['promedio'] as num).toDouble(),
+              fechaActualizacion:
+                  (oficialRaw['fechaActualizacion'] ?? '').toString(),
+            ),
+          );
+        }
+
+        // 2. Euro BCV (Oficial)
+        if (resEuro.statusCode == 200) {
+          final Map<String, dynamic> euroRaw = json.decode(resEuro.body);
+          if ((euroRaw['promedio'] ?? 0) > 0) {
+            tasasFiltradas.add(
+              TasaModel(
+                fuente: 'euro',
+                nombre: 'Euro BCV',
+                promedio: (euroRaw['promedio'] as num).toDouble(),
+                fechaActualizacion:
+                    (euroRaw['fechaActualizacion'] ?? '').toString(),
+              ),
+            );
+          }
+        }
+
+        // 3. USDT (Paralelo)
+        final paraleloRaw = mapasDolares.firstWhere(
+          (item) =>
+              (item['fuente'] ?? '').toString().toLowerCase() == 'paralelo',
+          orElse: () => {},
+        );
+        if (paraleloRaw.isNotEmpty && (paraleloRaw['promedio'] ?? 0) > 0) {
+          tasasFiltradas.add(
+            TasaModel(
+              fuente: 'usdt',
+              nombre: 'USDT',
+              promedio: (paraleloRaw['promedio'] as num).toDouble(),
+              fechaActualizacion:
+                  (paraleloRaw['fechaActualizacion'] ?? '').toString(),
+            ),
+          );
+        }
+
+        if (tasasFiltradas.isNotEmpty) {
+          await _guardarEnCache(tasasFiltradas);
+          return ResultadoTasas(tasas: tasasFiltradas, desdeCache: false);
         }
       }
     } catch (_) {
-      // Si no hay internet o la API tarda demasiado, pasamos al respaldo local
+      // Si falla la red, cargamos desde el almacenamiento local
     }
 
     final tasasCacheadas = await _leerDesdeCache();
@@ -57,11 +116,10 @@ class TasaService {
           .toList();
     }
 
-    // Respaldo inicial por si es la primera vez que abre la app sin internet
     return [
       TasaModel(
-        fuente: 'oficial',
-        nombre: 'BCV (Oficial)',
+        fuente: 'bcv',
+        nombre: 'Dólar BCV',
         promedio: 0.0,
         fechaActualizacion: '',
       ),
