@@ -1,4 +1,3 @@
-```markdown
 <div align="center">
 
 # 💜 Kambio
@@ -43,7 +42,6 @@ lib/
     ├── caja_resultado_moneda.dart    # Tarjetas interactivas de totales y copiado rápido
     ├── teclado_calculadora.dart      # Teclado numérico con botón de conversión al vuelo
     └── visor_expresion.dart          # Visor multilínea con cursor táctil
-
 ```
 
 ---
@@ -53,48 +51,33 @@ lib/
 * **Framework:** Flutter (Material 3)
 * **Lenguaje:** Dart
 * **Dependencias principales:**
-* [`http`](https://pub.dev/packages/http) — Peticiones HTTP para obtener las tasas oficiales y paralelas.
-* [`math_expressions`](https://pub.dev/packages/math_expressions) — Evaluación segura de expresiones matemáticas en tiempo real.
-* [`shared_preferences`](https://pub.dev/packages/shared_preferences) — Persistencia local de tasas para uso sin conexión.
-* [`flutter_launcher_icons`](https://pub.dev/packages/flutter_launcher_icons) — Generación automatizada de íconos nativos para Android.
-
-
+  * [`http`](https://pub.dev/packages/http) — Peticiones HTTP para obtener las tasas oficiales y paralelas.
+  * [`math_expressions`](https://pub.dev/packages/math_expressions) — Evaluación segura de expresiones matemáticas en tiempo real.
+  * [`shared_preferences`](https://pub.dev/packages/shared_preferences) — Persistencia local de tasas para uso sin conexión.
+  * [`flutter_launcher_icons`](https://pub.dev/packages/flutter_launcher_icons) — Generación automatizada de íconos nativos para Android.
 
 ---
 
 ## 🚀 Instalación y ejecución local
 
 1. **Clona el repositorio:**
-```bash
-git clone [https://github.com/roxanita17/Calculadora-de-dolar.git](https://github.com/roxanita17/Calculadora-de-dolar.git)
-cd Calculadora-de-dolar
-
-```
-
+   ```bash
+   git clone [https://github.com/roxanita17/Calculadora-de-dolar.git](https://github.com/roxanita17/Calculadora-de-dolar.git)
+   cd Calculadora-de-dolar
+   ```
 
 2. **Instala las dependencias:**
-```bash
-flutter pub get
-
-```
-
+   ```bash
+   flutter pub get
+   ```
 
 3. **Ejecuta la aplicación en un dispositivo o emulador:**
-```bash
-flutter run
-
-```
-
+   ```bash
+   flutter run
+   ```
 
 4. **Generar APK de producción (opcional):**
-```bash
-flutter build apk --release
-
-```
-
-
-El instalador se generará en `build/app/outputs/flutter-apk/app-release.apk`.
-
-```
-
-```
+   ```bash
+   flutter build apk --release
+   ```
+   El instalador se generará en `build/app/outputs/flutter-apk/app-release.apk`.
