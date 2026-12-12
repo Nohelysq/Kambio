@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:math_expressions/math_expressions.dart';
+import 'package:math_expressions/math_expressions.dart' hide Stack;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/tasa_model.dart';
 import '../services/tasa_service.dart';
 import '../utils/formateadores.dart';
 import '../widgets/barra_tasas.dart';
 import '../widgets/caja_resultado_moneda.dart';
+import '../widgets/dialogo_tasa_manual.dart';
+import '../widgets/guia_stepper.dart';
 import '../widgets/teclado_calculadora.dart';
 import '../widgets/visor_expresion.dart';
 
@@ -28,10 +31,19 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _expresionController = TextEditingController();
   final FocusNode _expresionFocus = FocusNode();
 
+  final GlobalKey _keyBarraTasas = GlobalKey();
+  final GlobalKey _keyVisor = GlobalKey();
+  final GlobalKey _keyResultados = GlobalKey();
+  final GlobalKey _keyTeclado = GlobalKey();
+  final GlobalKey _keyConvertir = GlobalKey();
+
+  static const String _claveOnboarding = 'onboarding_completado_v1';
+
   List<TasaModel> _tasas = [];
   TasaModel? _tasaSeleccionada;
   bool _cargando = true;
   bool _desdeCache = false;
+  bool _mostrarGuia = false;
 
   double _valorActual = 0.0;
   bool _editandoDivisa = true; // true: USD/EUR | false: Bs.
@@ -40,6 +52,25 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _cargarTasas();
+    _verificarPrimeraVez();
+  }
+
+  Future<void> _verificarPrimeraVez() async {
+    final prefs = await SharedPreferences.getInstance();
+    final completado = prefs.getBool(_claveOnboarding) ?? false;
+    if (!completado && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() => _mostrarGuia = true);
+        }
+      });
+    }
+  }
+
+  Future<void> _completarGuia() async {
+    setState(() => _mostrarGuia = false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_claveOnboarding, true);
   }
 
   @override
@@ -250,7 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final parser = ShuntingYardParser();
       final exp = parser.parse(limpia);
-      final eval = exp.evaluate(EvaluationType.REAL, ContextModel()) as double;
+      final eval = RealEvaluator(ContextModel()).evaluate(exp).toDouble();
 
       if (!eval.isNaN && !eval.isInfinite && eval >= 0) {
         _valorActual = eval;
@@ -273,46 +304,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _abrirDialogoTasaManual() async {
-    final controlador = TextEditingController(
-      text: _tasaSeleccionada != null && _tasaSeleccionada!.promedio > 0
-          ? _tasaSeleccionada!.promedio.toStringAsFixed(2)
-          : '',
-    );
-
     final nuevaTasa = await showDialog<double>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tasa manual'),
-        content: TextField(
-          controller: controlador,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Precio de la divisa en Bs.',
-            hintText: 'Ej. 52.40',
-            prefixText: 'Bs. ',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final valor = double.tryParse(
-                controlador.text.replaceAll(',', '.'),
-              );
-              if (valor != null && valor > 0) Navigator.pop(context, valor);
-            },
-            child: const Text('Aplicar'),
-          ),
-        ],
+      builder: (_) => DialogoTasaManual(
+        tasaInicial: _tasaSeleccionada?.promedio,
       ),
     );
 
-    if (nuevaTasa != null) {
+    if (nuevaTasa != null && mounted) {
       setState(() {
         final manual = TasaModel(
           fuente: 'manual',
@@ -330,11 +329,24 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final tasaActual = _tasaSeleccionada?.promedio ?? 0.0;
-    final esEuro = _tasaSeleccionada?.fuente == 'euro';
+    final fuente = _tasaSeleccionada?.fuente;
+    final esEuro = fuente == 'euro';
+    final esBinance = fuente == 'binance';
+    final esUsdt = fuente == 'usdt';
 
-    final String etiquetaDivisa = esEuro ? 'TOTAL EUR' : 'TOTAL USD';
+    final String etiquetaDivisa =
+        esEuro ? 'EUR' : (esBinance ? 'BINANCE' : (esUsdt ? 'USDT' : 'USD'));
     final String simboloDivisa = esEuro ? '€' : '\$';
-    final String nombreDivisaCopia = esEuro ? 'Euros' : 'Dólares';
+    final String nombreDivisaCopia = esEuro
+        ? 'Euros'
+        : (esBinance ? 'Binance (USDT)' : (esUsdt ? 'USDT' : 'Dólares'));
+    final String monedaActivaVisor = _editandoDivisa
+        ? (esEuro
+            ? 'Euros (€)'
+            : (esBinance
+                ? 'Binance (USDT)'
+                : (esUsdt ? 'USDT (\$)' : 'Dólares (\$)')))
+        : 'Bolívares (Bs.)';
 
     final double montoDivisa = _editandoDivisa
         ? _valorActual
@@ -343,70 +355,148 @@ class _HomeScreenState extends State<HomeScreen> {
     final double montoBs =
         _editandoDivisa ? _valorActual * tasaActual : _valorActual;
 
+    final colors = Theme.of(context).colorScheme;
+
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            BarraTasas(
-              tasas: _tasas,
-              tasaSeleccionada: _tasaSeleccionada,
-              cargando: _cargando,
-              desdeCache: _desdeCache,
-              esModoOscuro: widget.esModoOscuro,
-              onSeleccionarTasa: (tasa) =>
-                  setState(() => _tasaSeleccionada = tasa),
-              onAbrirManual: _abrirDialogoTasaManual,
-              onAlternarTema: widget.onToggleTema,
-              onRefrescar: _cargarTasas,
-            ),
-            Expanded(
-              flex: 3,
-              child: VisorExpresion(
-                controller: _expresionController,
-                focusNode: _expresionFocus,
-                editandoUsd: _editandoDivisa,
-                onReiniciar: () => _presionarTecla('C'),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CajaResultadoMoneda(
-                      etiqueta: etiquetaDivisa,
-                      simbolo: simboloDivisa,
-                      monto: Formateadores.moneda(montoDivisa),
-                      activa: _editandoDivisa,
-                      onTap: () => _cambiarMonedaActiva(true),
-                      onCopiar: () =>
-                          _copiarMonto(montoDivisa, nombreDivisaCopia),
-                    ),
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                BarraTasas(
+                  key: _keyBarraTasas,
+                  tasas: _tasas,
+                  tasaSeleccionada: _tasaSeleccionada,
+                  cargando: _cargando,
+                  desdeCache: _desdeCache,
+                  esModoOscuro: widget.esModoOscuro,
+                  onSeleccionarTasa: (tasa) =>
+                      setState(() => _tasaSeleccionada = tasa),
+                  onAbrirManual: _abrirDialogoTasaManual,
+                  onAlternarTema: widget.onToggleTema,
+                  onRefrescar: _cargarTasas,
+                  onMostrarGuia: () => setState(() => _mostrarGuia = true),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: VisorExpresion(
+                    key: _keyVisor,
+                    controller: _expresionController,
+                    focusNode: _expresionFocus,
+                    monedaActiva: monedaActivaVisor,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: CajaResultadoMoneda(
-                      etiqueta: 'TOTAL BS.',
-                      simbolo: 'Bs.',
-                      monto: Formateadores.moneda(montoBs),
-                      activa: !_editandoDivisa,
-                      onTap: () => _cambiarMonedaActiva(false),
-                      onCopiar: () => _copiarMonto(montoBs, 'Bolívares'),
-                    ),
+                ),
+                Padding(
+                  key: _keyResultados,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: CajaResultadoMoneda(
+                          etiqueta: etiquetaDivisa,
+                          simbolo: simboloDivisa,
+                          monto: Formateadores.moneda(montoDivisa),
+                          activa: _editandoDivisa,
+                          onTap: () => _cambiarMonedaActiva(true),
+                          onCopiar: () =>
+                              _copiarMonto(montoDivisa, nombreDivisaCopia),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Tooltip(
+                          message: 'Invertir moneda',
+                          child: Material(
+                            color: colors.primaryContainer,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () =>
+                                  _cambiarMonedaActiva(!_editandoDivisa),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.swap_horiz_rounded,
+                                  size: 20,
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: CajaResultadoMoneda(
+                          etiqueta: 'BS.',
+                          simbolo: 'Bs.',
+                          monto: Formateadores.moneda(montoBs),
+                          activa: !_editandoDivisa,
+                          onTap: () => _cambiarMonedaActiva(false),
+                          onCopiar: () => _copiarMonto(montoBs, 'Bolívares'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 5,
+                  child: TecladoCalculadora(
+                    key: _keyTeclado,
+                    editandoDivisa: _editandoDivisa,
+                    simboloDivisa: simboloDivisa,
+                    onTeclaPresionada: _presionarTecla,
+                    onConvertirTermino: _convertirTerminoActual,
+                    keyBotonConvertir: _keyConvertir,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_mostrarGuia)
+            Positioned.fill(
+              child: GuiaStepper(
+                onFinalizar: _completarGuia,
+                pasos: [
+                  PasoGuia(
+                    targetKey: _keyBarraTasas,
+                    titulo: 'Tasas de cambio',
+                    descripcion:
+                        'Elige Dólar BCV, Euro, USDT, Binance o fija una tasa manual. Aquí también cambias el tema o actualizas.',
+                    icono: Icons.account_balance_rounded,
+                  ),
+                  PasoGuia(
+                    targetKey: _keyVisor,
+                    titulo: 'Visor de operaciones',
+                    descripcion:
+                        'Muestra tus sumas y cálculos. El punto morado indica en qué moneda estás escribiendo.',
+                    icono: Icons.calculate_outlined,
+                  ),
+                  PasoGuia(
+                    targetKey: _keyResultados,
+                    titulo: 'Resultados e intercambio',
+                    descripcion:
+                        'Toca una tarjeta o el botón central para cambiar de moneda, o usa el ícono de copiar.',
+                    icono: Icons.swap_horiz_rounded,
+                  ),
+                  PasoGuia(
+                    targetKey: _keyTeclado,
+                    titulo: 'Panel de calculadora',
+                    descripcion:
+                        'Ingresa montos y operaciones con C para limpiar, ⌫ para borrar y = para calcular.',
+                    icono: Icons.dialpad_rounded,
+                  ),
+                  PasoGuia(
+                    targetKey: _keyConvertir,
+                    titulo: 'Conversión rápida',
+                    descripcion:
+                        'Convierte solo el número donde está el cursor sin perder el resto de tu operación.',
+                    icono: Icons.currency_exchange_rounded,
                   ),
                 ],
               ),
             ),
-            Expanded(
-              flex: 5,
-              child: TecladoCalculadora(
-                editandoUsd: _editandoDivisa,
-                onTeclaPresionada: _presionarTecla,
-                onConvertirTermino: _convertirTerminoActual,
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

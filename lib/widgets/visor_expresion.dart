@@ -3,15 +3,13 @@ import 'package:flutter/material.dart';
 class VisorExpresion extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
-  final bool editandoUsd;
-  final VoidCallback onReiniciar;
+  final String monedaActiva;
 
   const VisorExpresion({
     super.key,
     required this.controller,
     required this.focusNode,
-    required this.editandoUsd,
-    required this.onReiniciar,
+    required this.monedaActiva,
   });
 
   @override
@@ -21,11 +19,11 @@ class VisorExpresion extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: colors.outlineVariant, width: 1),
       ),
       child: Column(
@@ -34,43 +32,34 @@ class VisorExpresion extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                width: 7,
+                height: 7,
                 decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: BorderRadius.circular(6),
+                  color: colors.primary,
+                  shape: BoxShape.circle,
                 ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
-                  editandoUsd
-                      ? 'SUMANDO EN DÓLARES (\$)'
-                      : 'SUMANDO EN BOLÍVARES (Bs.)',
+                  'Calculando en $monedaActiva',
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.4,
-                    color: colors.onSecondaryContainer,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
-              const Spacer(),
-              if (controller.text.isNotEmpty)
-                GestureDetector(
-                  onTap: onReiniciar,
-                  child: Text(
-                    'Reiniciar',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: colors.error,
-                    ),
-                  ),
-                ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Expanded(
-            child: Center(
-              child: TextField(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                reverse: true,
+                child: TextField(
                 controller: controller,
                 focusNode: focusNode,
                 readOnly: true,
@@ -82,9 +71,12 @@ class VisorExpresion extends StatelessWidget {
                 cursorColor: colors.primary,
                 cursorWidth: 2.5,
                 style: TextStyle(
-                  fontSize: textoLongitud > 24 ? 22 : 28,
+                  fontSize: textoLongitud > 24
+                      ? 22
+                      : (textoLongitud > 14 ? 27 : 32),
                   fontWeight: FontWeight.w600,
-                  height: 1.3,
+                  height: 1.25,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                   color: colors.onSurface,
                 ),
                 decoration: InputDecoration(
@@ -93,11 +85,13 @@ class VisorExpresion extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   hintText: '0',
                   hintStyle: TextStyle(
-                    fontSize: 28,
+                    fontSize: 32,
                     fontWeight: FontWeight.w600,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.35),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.3),
                   ),
                 ),
+              ),
               ),
             ),
           ),

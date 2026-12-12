@@ -1,6 +1,6 @@
 class TasaModel {
-  final String fuente; // 'oficial' o 'paralelo'
-  final String nombre; // 'BCV' o 'Paralelo'
+  final String fuente; // 'bcv', 'euro', 'usdt', 'binance' o 'manual'
+  final String nombre; // 'Dólar BCV', 'Euro BCV', 'USDT', 'Binance', 'Manual'
   final double promedio;
   final String fechaActualizacion;
 
@@ -13,13 +13,11 @@ class TasaModel {
 
   factory TasaModel.fromJson(Map<String, dynamic> json) {
     final fuenteRaw = (json['fuente'] ?? '').toString().toLowerCase();
-    final nombreFormateado = fuenteRaw == 'oficial'
-        ? 'BCV (Oficial)'
-        : (fuenteRaw == 'paralelo' ? 'Paralelo' : (json['nombre'] ?? 'Tasa'));
+    final nombreGuardado = (json['nombre'] ?? '').toString();
 
     return TasaModel(
       fuente: fuenteRaw,
-      nombre: nombreFormateado,
+      nombre: nombreGuardado.isNotEmpty ? nombreGuardado : 'Tasa',
       promedio: (json['promedio'] as num?)?.toDouble() ?? 0.0,
       fechaActualizacion: (json['fechaActualizacion'] ?? '').toString(),
     );
